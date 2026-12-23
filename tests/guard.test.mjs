@@ -207,3 +207,34 @@ test('guard methods cannot be mutated because the guard is frozen', () => {
     guard.serialize = function replacement() {};
   }, TypeError);
 });
+
+test('an undefined per-call option drops the guard default', () => {
+  const guard = createCookieJarGuard({
+    keyOrKeyring: SECRET,
+    serialize: { domain: 'example.com', maxAge: 3600 },
+    parse: { duplicatePolicy: 'reject' },
+    sign: { maxAge: 60 }
+  });
+  assert.doesNotMatch(guard.serialize('sid', 'abc', { domain: undefined }), /Domain/);
+  assert.doesNotMatch(guard.serialize('sid', 'abc', { maxAge: undefined }), /Max-Age/);
+  assert.deepEqual({ ...guard.parse('a=b', { duplicatePolicy: undefined }) }, { a: 'b' });
+  assert.equal(guard.verify('sid', guard.sign('sid', 'abc', { maxAge: undefined })).expiresAt, null);
+});
+
+test('changing the configuration object later does not change the guard', () => {
+  const options = {
+    serialize: { sameSite: 'Strict', expires: new Date(Date.UTC(2030, 0, 1)), additionalPublicSuffixes: ['example.com'] },
+    parse: { maxCookies: 1 },
+    sign: { maxAge: 60 }
+  };
+  const guard = createCookieJarGuard({ keyOrKeyring: SECRET, ...options });
+  options.serialize.expires.setUTCFullYear(2040);
+  options.serialize.secure = false;
+  options.serialize.additionalPublicSuffixes.length = 0;
+  options.parse.maxCookies = 100;
+  options.sign.maxAge = undefined;
+  assert.match(guard.serialize('sid', 'abc'), /2030.*; Secure; SameSite=Strict$/);
+  throwsCode(() => guard.serialize('sid', 'abc', { domain: 'example.com' }), CODE.DOMAIN);
+  throwsCode(() => guard.parse('a=b; c=d'), CODE.LIMIT_EXCEEDED);
+  assert.notEqual(guard.verify('sid', guard.sign('sid', 'abc')).expiresAt, null);
+});

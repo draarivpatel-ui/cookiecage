@@ -520,3 +520,15 @@ test('serialized output never contains raw CR or LF for hostile attempted input'
     assert.throws(fn, /CookieCage/);
   }
 });
+
+test('text with an unpaired surrogate is rejected instead of being replaced', () => {
+  throwsCode(() => api.serializeCookie('a', 'x\ud800', { encodeValue: true }), api.CODE.ENCODING);
+});
+
+test('a domain whose last label is a number is not a DNS name', () => {
+  for (const domain of ['127.1', '1.2.3.4.5', '0x7f.1', 'a.0x1']) {
+    throwsCode(() => api.serializeCookie('a', 'b', { domain }), api.CODE.DOMAIN);
+    throwsCode(() => api.serializeCookie('a', 'b', { domain, allowIpLiteral: true }), api.CODE.DOMAIN);
+  }
+  assert.match(api.serializeCookie('a', 'b', { domain: '1.example.com' }), /Domain=1\.example\.com/);
+});

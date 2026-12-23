@@ -44,6 +44,8 @@ const ASCII_PRINTABLE_RE = /^[\x20-\x7E]*$/;
 const CRLF_RE = /[\r\n]/;
 const CONTROL_RE = /[\x00-\x1F\x7F-\x9F]/;
 const NON_ASCII_RE = /[^\x00-\x7F]/;
+const UNPAIRED_SURROGATE_RE = /[\uD800-\uDFFF]/u;
+const NUMERIC_LABEL_RE = /^(?:[0-9]+|0x[0-9a-f]*)$/;
 const KEY_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const BASE64URL_RE = /^[A-Za-z0-9_-]*$/;
 const BASE64URL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -52,7 +54,7 @@ const IPV4_SHAPE_RE = /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/;
 const DNS_LABEL_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
 const PLACEHOLDER_SECRET_RE = /^(?:change[-_ .]?me|changeme|password|secret|test[-_ .]?secret|example[-_ .]?secret|placeholder|replace[-_ .]?me|your[-_ .]?secret)(?:[-_ .]|$)/;
 const HEX = '0123456789ABCDEF';
-const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
+const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -276,6 +278,9 @@ function validateCookieValue(value, field, options) {
       }
       fail(CODE.CONTROL_CHARACTER, field + ' contains a control character', { field });
     }
+    if (UNPAIRED_SURROGATE_RE.test(value)) {
+      fail(CODE.ENCODING, field + ' contains an unpaired surrogate and cannot be encoded as UTF-8', { field });
+    }
     output = percentEncodeUtf8(value);
   } else if (!COOKIE_OCTET_RE.test(value)) {
     if (CRLF_RE.test(value)) {
@@ -399,6 +404,9 @@ function validateDomain(domain, allowIpLiteral, additionalPublicSuffixes) {
   const labels = normalized.split('.');
   if (labels.some((label) => label.length === 0 || label.length > 63 || !DNS_LABEL_RE.test(label))) {
     fail(CODE.DOMAIN, 'domain contains an invalid DNS label', { field: 'domain' });
+  }
+  if (NUMERIC_LABEL_RE.test(labels[labels.length - 1])) {
+    fail(CODE.DOMAIN, 'domain ends in a number, which browsers read as an IPv4 address', { field: 'domain' });
   }
   if (labels.length < 2) {
     fail(CODE.DOMAIN, 'domain must not be a bare top-level or single-label name', { field: 'domain' });
@@ -577,7 +585,7 @@ function decodePercentEncoded(text, field) {
 
 function parseOptions(input) {
   const options = readOptions(input, 'parseCookieHeader options', PARSE_OPTION_KEYS);
-  const duplicatePolicy = hasOwn(options, 'duplicatePolicy') ? options.duplicatePolicy : 'reject';
+  const duplicatePolicy = hasOwn(options, 'duplicatePolicy') && options.duplicatePolicy !== undefined ? options.duplicatePolicy : 'reject';
   if (duplicatePolicy !== 'reject' && duplicatePolicy !== 'first' && duplicatePolicy !== 'last') {
     fail(CODE.OPTIONS, 'duplicatePolicy must be reject, first or last', { field: 'duplicatePolicy' });
   }
@@ -835,6 +843,9 @@ function signWithKeyring(name, value, keyring, options) {
   if (typeof value !== 'string') {
     fail(CODE.INVALID_INPUT, 'value must be a string', { field: 'value' });
   }
+  if (UNPAIRED_SURROGATE_RE.test(value)) {
+    fail(CODE.ENCODING, 'value contains an unpaired surrogate and cannot be encoded as UTF-8', { field: 'value' });
+  }
   const valueBytes = byteLength(value);
   if (valueBytes > options.maxValueBytes) {
     fail(CODE.LIMIT_EXCEEDED, 'value exceeds the configured signing byte limit', {
@@ -980,6 +991,17 @@ function mergePlainOptions(base, overrides, label, allowedKeys) {
   return output;
 }
 
+function copyGuardDefaults(input, label, allowedKeys) {
+  const options = readOptions(input, label, allowedKeys);
+  const output = {};
+  for (const key of Object.keys(options)) {
+    const value = options[key];
+    if (Array.isArray(value)) output[key] = value.slice();
+    else output[key] = value instanceof Date ? new Date(value.getTime()) : value;
+  }
+  return output;
+}
+
 function splitGuardKeyOption(options) {
   const hasKey = hasOwn(options, 'keyOrKeyring') && options.keyOrKeyring !== undefined;
   const keyOrKeyring = hasKey ? options.keyOrKeyring : undefined;
@@ -992,11 +1014,11 @@ function splitGuardKeyOption(options) {
 
 function createCookieJarGuard(inputOptions) {
   const options = readOptions(inputOptions, 'createCookieJarGuard options', GUARD_OPTION_KEYS);
-  const serializeDefaults = readOptions(hasOwn(options, 'serialize') ? options.serialize : undefined, 'guard serialize options', SERIALIZE_OPTION_KEYS);
-  const deleteDefaults = readOptions(hasOwn(options, 'delete') ? options.delete : undefined, 'guard delete options', DELETE_OPTION_KEYS);
-  const parseDefaults = readOptions(hasOwn(options, 'parse') ? options.parse : undefined, 'guard parse options', PARSE_OPTION_KEYS);
-  const signDefaults = readOptions(hasOwn(options, 'sign') ? options.sign : undefined, 'guard sign options', GUARD_SIGN_OPTION_KEYS);
-  const verifyDefaults = readOptions(hasOwn(options, 'verify') ? options.verify : undefined, 'guard verify options', GUARD_VERIFY_OPTION_KEYS);
+  const serializeDefaults = copyGuardDefaults(hasOwn(options, 'serialize') ? options.serialize : undefined, 'guard serialize options', SERIALIZE_OPTION_KEYS);
+  const deleteDefaults = copyGuardDefaults(hasOwn(options, 'delete') ? options.delete : undefined, 'guard delete options', DELETE_OPTION_KEYS);
+  const parseDefaults = copyGuardDefaults(hasOwn(options, 'parse') ? options.parse : undefined, 'guard parse options', PARSE_OPTION_KEYS);
+  const signDefaults = copyGuardDefaults(hasOwn(options, 'sign') ? options.sign : undefined, 'guard sign options', GUARD_SIGN_OPTION_KEYS);
+  const verifyDefaults = copyGuardDefaults(hasOwn(options, 'verify') ? options.verify : undefined, 'guard verify options', GUARD_VERIFY_OPTION_KEYS);
 
   let configuredKeyring = null;
   if (hasOwn(options, 'keyOrKeyring') && options.keyOrKeyring !== undefined) {
