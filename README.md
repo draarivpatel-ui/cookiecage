@@ -242,7 +242,7 @@ const verified = guard.verify('__Host-session', cookies['__Host-session']);
 const deletion = guard.delete('__Host-session');
 ```
 
-Per-call options override guard defaults, and an option set to `undefined` keeps the guard default. `keyOrKeyring` can also be supplied in `sign` or `verify` configuration or per call.
+Per-call options override guard defaults. An option set to `undefined` uses the library default, not the guard default. `keyOrKeyring` can also be supplied in `sign` or `verify` configuration or per call.
 
 ## Errors
 

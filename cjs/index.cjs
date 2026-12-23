@@ -987,9 +987,7 @@ function mergePlainOptions(base, overrides, label, allowedKeys) {
   const second = readOptions(overrides, label, allowedKeys);
   const output = {};
   for (const key of Object.keys(first)) output[key] = first[key];
-  for (const key of Object.keys(second)) {
-    if (second[key] !== undefined) output[key] = second[key];
-  }
+  for (const key of Object.keys(second)) output[key] = second[key];
   return output;
 }
 
@@ -997,7 +995,9 @@ function copyGuardDefaults(input, label, allowedKeys) {
   const options = readOptions(input, label, allowedKeys);
   const output = {};
   for (const key of Object.keys(options)) {
-    output[key] = Array.isArray(options[key]) ? options[key].slice() : options[key];
+    const value = options[key];
+    if (Array.isArray(value)) output[key] = value.slice();
+    else output[key] = value instanceof Date ? new Date(value.getTime()) : value;
   }
   return output;
 }

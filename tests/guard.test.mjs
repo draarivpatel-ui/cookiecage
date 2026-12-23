@@ -208,31 +208,32 @@ test('guard methods cannot be mutated because the guard is frozen', () => {
   }, TypeError);
 });
 
-test('an undefined per-call option keeps the guard default', () => {
+test('an undefined per-call option drops the guard default', () => {
   const guard = createCookieJarGuard({
     keyOrKeyring: SECRET,
-    serialize: { sameSite: 'Strict' },
-    parse: { maxHeaderBytes: 5, duplicatePolicy: 'reject' },
+    serialize: { domain: 'example.com', maxAge: 3600 },
+    parse: { duplicatePolicy: 'reject' },
     sign: { maxAge: 60 }
   });
-  assert.match(guard.serialize('sid', 'abc', { sameSite: undefined }), /SameSite=Strict$/);
-  throwsCode(() => guard.parse('sid=abcdef', { maxHeaderBytes: undefined }), CODE.LIMIT_EXCEEDED);
+  assert.doesNotMatch(guard.serialize('sid', 'abc', { domain: undefined }), /Domain/);
+  assert.doesNotMatch(guard.serialize('sid', 'abc', { maxAge: undefined }), /Max-Age/);
   assert.deepEqual({ ...guard.parse('a=b', { duplicatePolicy: undefined }) }, { a: 'b' });
-  assert.notEqual(guard.verify('sid', guard.sign('sid', 'abc', { maxAge: undefined })).expiresAt, null);
+  assert.equal(guard.verify('sid', guard.sign('sid', 'abc', { maxAge: undefined })).expiresAt, null);
 });
 
 test('changing the configuration object later does not change the guard', () => {
   const options = {
-    serialize: { sameSite: 'Strict', additionalPublicSuffixes: ['example.com'] },
+    serialize: { sameSite: 'Strict', expires: new Date(Date.UTC(2030, 0, 1)), additionalPublicSuffixes: ['example.com'] },
     parse: { maxCookies: 1 },
     sign: { maxAge: 60 }
   };
   const guard = createCookieJarGuard({ keyOrKeyring: SECRET, ...options });
+  options.serialize.expires.setUTCFullYear(2040);
   options.serialize.secure = false;
   options.serialize.additionalPublicSuffixes.length = 0;
   options.parse.maxCookies = 100;
   options.sign.maxAge = undefined;
-  assert.match(guard.serialize('sid', 'abc'), /; Secure; SameSite=Strict$/);
+  assert.match(guard.serialize('sid', 'abc'), /2030.*; Secure; SameSite=Strict$/);
   throwsCode(() => guard.serialize('sid', 'abc', { domain: 'example.com' }), CODE.DOMAIN);
   throwsCode(() => guard.parse('a=b; c=d'), CODE.LIMIT_EXCEEDED);
   assert.notEqual(guard.verify('sid', guard.sign('sid', 'abc')).expiresAt, null);
