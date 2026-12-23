@@ -373,3 +373,12 @@ test('many distinct cookies parse within the default count bound', () => {
   const parsed = parseCookieHeader(header);
   assert.equal(Object.keys(parsed).length, 100);
 });
+
+test('decoding keeps a leading byte order mark in the value', () => {
+  assert.equal(api.parseCookieHeader('a=%EF%BB%BFx', { decodeValues: true }).a, '\ufeffx');
+});
+
+test('an undefined duplicate policy means the default policy', () => {
+  assert.equal(api.parseCookieHeader('a=b', { duplicatePolicy: undefined }).a, 'b');
+  throwsCode(() => api.parseCookieHeader('a=b; a=c', { duplicatePolicy: undefined }), api.CODE.DUPLICATE);
+});

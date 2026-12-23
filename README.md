@@ -13,7 +13,7 @@ Zero-dependency RFC 6265bis cookie serialization, parsing, prefix validation and
 - **Prototype-pollution defense.** Parsed objects use `Object.create(null)` and dangerous names are rejected.
 - **Rotation-ready signing.** Keyrings sign with the first key, verify with active retired keys, and report `rotated: true` when a non-primary key verifies.
 
-**Tests:** 588 passing with `npm test` (Node 18+).
+**Tests:** 596 passing with `npm test` (Node 18+).
 
 ## Install
 
@@ -110,13 +110,13 @@ serializeCookie('prefs', 'dark mode', { encodeValue: true });
 // prefs=dark%20mode; Path=/; HttpOnly; Secure; SameSite=Lax
 ```
 
-Controls are rejected even when `encodeValue` is true. This library does not silently encode CRLF. It cannot make a control character safe to place in a header.
+Controls are rejected even when `encodeValue` is true. This library does not silently encode CRLF. It cannot make a control character safe to place in a header. Text with an unpaired UTF-16 surrogate is rejected because it has no UTF-8 form.
 
 The encoded value is limited to 4096 bytes by default. The complete serialized `Set-Cookie` value is also limited to 4096 bytes by default. Applications with tighter cookie budgets should lower these limits rather than raise them.
 
 ### Domain validation
 
-The preferred secure design is host-only cookies with no `Domain` attribute. When `domain` is supplied, cookiecage canonicalizes it to lowercase, removes one leading dot, rejects trailing root dots, whitespace, controls, semicolons, ports, paths, empty labels, invalid DNS labels, single-label names, common public suffixes and IPv4 literals. `allowIpLiteral: true` permits valid dotted decimal IPv4 literals; IPv6 literals remain rejected.
+The preferred secure design is host-only cookies with no `Domain` attribute. When `domain` is supplied, cookiecage canonicalizes it to lowercase, removes one leading dot, rejects trailing root dots, whitespace, controls, semicolons, ports, paths, empty labels, invalid DNS labels, single-label names, common public suffixes, IPv4 literals and names whose last label is a number. `allowIpLiteral: true` permits valid dotted decimal IPv4 literals; IPv6 literals remain rejected.
 
 The public suffix check is conservative and includes common multi-part suffixes such as `co.uk` and `com.au`. It is not a complete Public Suffix List implementation. Use `additionalPublicSuffixes` for organization-specific suffixes, and prefer host-only cookies whenever possible.
 
@@ -151,6 +151,8 @@ cookies.session; // abc
 ```
 
 Balanced quoted cookie values are accepted, and the quote characters are preserved as part of the exact value. RFC 6265bis states that the quotes are not stripped, so `"abc"` and `abc` must never collapse into the same application value. Percent escapes inside or outside quotes are preserved unless `decodeValues: true` is explicitly enabled. Decoding uses strict UTF-8 and rejects malformed input and decoded control characters.
+
+The parser rejects the whole header when any value holds a percent sign without two hexadecimal digits or an encoded C0 or DEL control, even when `decodeValues` is off. Set `strictPercentEncoding: false` when other software on the same host sets such cookies.
 
 ASCII spaces before a cookie pair are tolerated as transport whitespace, including multiple spaces after a semicolon. Tabs are rejected as control characters. Spaces after a value are not trimmed; they make the value invalid because spaces are outside the cookie-octet grammar.
 
@@ -240,7 +242,7 @@ const verified = guard.verify('__Host-session', cookies['__Host-session']);
 const deletion = guard.delete('__Host-session');
 ```
 
-Per-call options override guard defaults. `keyOrKeyring` can also be supplied in `sign` or `verify` configuration or per call.
+Per-call options override guard defaults, and an option set to `undefined` keeps the guard default. `keyOrKeyring` can also be supplied in `sign` or `verify` configuration or per call.
 
 ## Errors
 
@@ -269,7 +271,7 @@ Error messages and `toJSON()` deliberately omit cookie values and secrets. Numer
 
 ## Development
 
-No install step is required because the package has no dependencies.
+No install step is required for these commands. Run `npm ci` once before `npm run test:fuzz`.
 
 ```sh
 npm test

@@ -508,3 +508,14 @@ test('unknown key id cannot verify even when keyring has other active keys', () 
   const ring = keyring([{ id: 'current', secret: SECRET }]);
   throwsCode(() => verifyCookieValue('sid', signed, ring, { now: 1000 }), CODE.SIGNATURE);
 });
+
+test('a leading byte order mark survives signing and verification', () => {
+  const signed = api.signCookieValue('sid', '\ufeffabc', SECRET);
+  assert.equal(api.verifyCookieValue('sid', signed, SECRET).value, '\ufeffabc');
+});
+
+test('text with an unpaired surrogate is rejected before signing', () => {
+  for (const value of ['\ud800', 'a\udc00b']) {
+    throwsCode(() => api.signCookieValue('sid', value, SECRET), api.CODE.ENCODING);
+  }
+});
