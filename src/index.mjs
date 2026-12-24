@@ -48,7 +48,7 @@ const BASE64URL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
 const EXPIRY_RE = /^[0-9]{1,16}$/;
 const IPV4_SHAPE_RE = /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/;
 const DNS_LABEL_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
-const PLACEHOLDER_SECRET_RE = /^(?:change[-_ .]?me|changeme|password|secret|test[-_ .]?secret|example[-_ .]?secret|placeholder|replace[-_ .]?me|your[-_ .]?secret)(?:[-_ .]|$)/;
+const PLACEHOLDER_SECRET_RE = /^(?:change[-_ .]?me|changeme|password|secret|test[-_ .]?secret|example[-_ .]?secret|placeholder|replace[-_ .]?me|(?:my|your)[-_ .]?(?:[a-z]+[-_ .])?secret)(?:[-_ .]|$)/;
 const HEX = '0123456789ABCDEF';
 const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -723,6 +723,13 @@ function normalizeSecret(secret, index) {
   return buffer;
 }
 
+function repeatsShorterText(text) {
+  for (let size = 1; size <= text.length / 2; size += 1) {
+    if (text.length % size === 0 && text.slice(size) === text.slice(0, -size)) return true;
+  }
+  return false;
+}
+
 function validateSecretStrength(buffer, options, index) {
   const minimum = options.allowWeakKeysForTests ? options.minSecretBytes : Math.max(DEFAULT_MIN_SECRET_BYTES, options.minSecretBytes);
   if (buffer.length < minimum) {
@@ -739,6 +746,9 @@ function validateSecretStrength(buffer, options, index) {
     fail(CODE.WEAK_KEY, 'secret does not contain enough byte diversity', { index });
   }
   const printable = buffer.toString('utf8').toLowerCase();
+  if (repeatsShorterText(printable.replace(/[\s_.-]+/g, ''))) {
+    fail(CODE.WEAK_KEY, 'secret repeats a shorter text', { index });
+  }
   if (PLACEHOLDER_SECRET_RE.test(printable)) {
     fail(CODE.WEAK_KEY, 'secret appears to be a placeholder or weak well-known value', { index });
   }
