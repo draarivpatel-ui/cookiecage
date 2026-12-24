@@ -1,6 +1,6 @@
 {
   "name": "cookiecage",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Zero-dependency RFC 6265bis cookie serialization, parsing, prefix validation and constant-time signed cookie protection for Node.js",
   "repository": {
     "type": "git",
