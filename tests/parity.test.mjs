@@ -181,7 +181,7 @@ test('TypeScript declarations include security-critical option documentation', (
 test('package manifest is zero dependency and points at the public repository', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   assert.equal(pkg.name, 'cookiecage');
-  assert.equal(pkg.version, '1.1.0');
+  assert.equal(pkg.version, '1.1.1');
   assert.deepEqual(pkg.dependencies, {});
   assert.deepEqual(pkg.devDependencies, { 'fast-check': '4.10.3' });
   assert.equal(pkg.repository.url, 'git+https://github.com/draarivpatel-ui/cookiecage.git');
@@ -196,9 +196,16 @@ test('package manifest module entry points are exact', () => {
   assert.equal(pkg.module, './src/index.mjs');
   assert.equal(pkg.types, './types/index.d.ts');
   assert.deepEqual(pkg.exports['.'], {
+    import: {
+      types: './types/index.d.ts',
+      default: './src/index.mjs'
+    },
+    require: {
+      types: './types/index.d.cts',
+      default: './cjs/index.cjs'
+    },
     types: './types/index.d.ts',
-    import: './src/index.mjs',
-    require: './cjs/index.cjs'
+    default: './src/index.mjs'
   });
 });
 

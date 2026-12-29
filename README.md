@@ -13,7 +13,7 @@ Zero-dependency RFC 6265bis cookie serialization, parsing, prefix validation and
 - **Prototype-pollution defense.** Parsed objects use `Object.create(null)` and dangerous names are rejected.
 - **Rotation-ready signing.** Keyrings sign with the first key, verify with active retired keys, and report `rotated: true` when a non-primary key verifies.
 
-**Tests:** 596 passing with `npm test` (Node 18+).
+**Tests:** 603 passing with `npm test` (Node 18+).
 
 ## Install
 
